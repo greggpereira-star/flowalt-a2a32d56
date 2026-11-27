@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { GestaoSkin, TempoSkin, IdeiasSkin, ConfigSkin } from "@/components/ui/skin-novo";
+import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -173,7 +174,7 @@ const App = () => (
                 {/* Protected Routes with shared AppLayout */}
                 <Route element={<ProtectedLayout />}>
                   <Route path="/" element={<HomePageV2 />} />
-                  <Route path="/home-legacy" element={<Index />} />
+                  <Route path="/home-legacy" element={<PermissionGuard permission="canViewCoordination" redirectTo="/"><Index /></PermissionGuard>} />
                   <Route path="/conversas" element={<ConversasPage />} />
                   <Route path="/feed" element={<FeedEditorialPage />} />
                   <Route path="/regras" element={<RegrasAutomaticasPage />} />
@@ -190,7 +191,7 @@ const App = () => (
                       O antigo continua acessível em /dashboard-legacy: se algo
                       aparecer com o time, a volta e trocar estas duas linhas. */}
                   <Route path="/dashboard" element={<DashboardV2 />} />
-                  <Route path="/dashboard-legacy" element={<Dashboard />} />
+                  <Route path="/dashboard-legacy" element={<PermissionGuard permission="canViewCoordination" redirectTo="/dashboard"><Dashboard /></PermissionGuard>} />
                   <Route path="/dashboard-v2" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/tasks" element={<TasksPage />} />
                   <Route path="/time" element={<TempoSkin><TimePage /></TempoSkin>} />
@@ -201,21 +202,21 @@ const App = () => (
                   <Route path="/settings" element={<ConfigSkin><SettingsPage /></ConfigSkin>} />
                   <Route path="/integrations" element={<IntegrationsPage />} />
                   <Route path="/gamification" element={<GestaoSkin><GamificationPage /></GestaoSkin>} />
-                  <Route path="/analytics" element={<GestaoSkin><AnalyticsPage /></GestaoSkin>} />
-                  <Route path="/people-analytics" element={<GestaoSkin><PeopleAnalyticsPage /></GestaoSkin>} />
+                  <Route path="/analytics" element={<PermissionGuard permission="canViewCoordination"><GestaoSkin><AnalyticsPage /></GestaoSkin></PermissionGuard>} />
+                  <Route path="/people-analytics" element={<PermissionGuard permission="canViewCoordination"><GestaoSkin><PeopleAnalyticsPage /></GestaoSkin></PermissionGuard>} />
                   <Route path="/clients" element={<ClientsPage />} />
                   <Route path="/clients/:clientId" element={<ClientsPage />} />
                   <Route path="/space/:spaceId" element={<SpacePage />} />
                   <Route path="/marketing" element={<MarketingPage />} />
                   <Route path="/birthdays" element={<BirthdaysPage />} />
                   <Route path="/ideas" element={<IdeiasSkin><IdeasBankPage /></IdeiasSkin>} />
-                  <Route path="/altcontrol/*" element={<GestaoSkin><AltControlPage /></GestaoSkin>} />
-                  <Route path="/altcontrol/proposals/new" element={<NewProposalPage />} />
-                  <Route path="/altcontrol/proposals/generator" element={<ProposalGeneratorPage />} />
-                  <Route path="/altcontrol/proposals/generator/:docId" element={<ProposalGeneratorPage />} />
-                  <Route path="/altcontrol/proposals/:proposalId" element={<ProposalDetailPage />} />
-                  <Route path="/altcontrol/approvals/:proposalId" element={<ApprovalDetailPage />} />
-                  <Route path="/altcontrol/contracts/:contractId" element={<ContractDetailPage />} />
+                  <Route path="/altcontrol/*" element={<PermissionGuard permission="canViewCommercial"><GestaoSkin><AltControlPage /></GestaoSkin></PermissionGuard>} />
+                  <Route path="/altcontrol/proposals/new" element={<PermissionGuard permission="canViewCommercial"><NewProposalPage /></PermissionGuard>} />
+                  <Route path="/altcontrol/proposals/generator" element={<PermissionGuard permission="canViewCommercial"><ProposalGeneratorPage /></PermissionGuard>} />
+                  <Route path="/altcontrol/proposals/generator/:docId" element={<PermissionGuard permission="canViewCommercial"><ProposalGeneratorPage /></PermissionGuard>} />
+                  <Route path="/altcontrol/proposals/:proposalId" element={<PermissionGuard permission="canViewCommercial"><ProposalDetailPage /></PermissionGuard>} />
+                  <Route path="/altcontrol/approvals/:proposalId" element={<PermissionGuard permission="canViewCommercial"><ApprovalDetailPage /></PermissionGuard>} />
+                  <Route path="/altcontrol/contracts/:contractId" element={<PermissionGuard permission="canViewCommercial"><ContractDetailPage /></PermissionGuard>} />
                 </Route>
                 
                 <Route path="*" element={<NotFound />} />

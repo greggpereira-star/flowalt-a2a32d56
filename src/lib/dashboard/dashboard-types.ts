@@ -87,6 +87,7 @@ export interface DashboardDelivery {
   cardId: string;
   title: string;
   dueDate: string;
+  spaceId?: string | null;
   spaceName?: string;
   clientName?: string;
   /** "Hoje", "Amanhã", "Em 5 dias" — já resolvido para exibição. */

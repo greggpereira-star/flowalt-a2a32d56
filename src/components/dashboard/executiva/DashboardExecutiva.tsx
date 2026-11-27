@@ -73,6 +73,9 @@ export function DashboardExecutiva() {
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
+          <Link to="/dashboard" className={botao}>
+            Visão geral
+          </Link>
           <Link to="/dashboard?visao=time" className={botao}>
             <Users className="h-4 w-4" />
             Desempenho do time

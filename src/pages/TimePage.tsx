@@ -34,6 +34,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { format, startOfWeek, endOfWeek, eachDayOfInterval, isSameDay, differenceInSeconds } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { usePageTracking } from '@/hooks/usePageTracking';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useSkinNovo } from '@/components/ui/skin-novo';
 import { cn } from '@/lib/utils';
 
@@ -50,6 +51,8 @@ const TimePage: React.FC = () => {
   const { currentWorkspace } = useWorkspace();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('my-time');
+  // Horas e cronômetros dos colegas são de quem coordena.
+  const { canViewTeamTime } = usePermissions();
 
   // Fetch all time entries for current user
   const { data: myTimeEntries, isLoading: myTimeLoading } = useQuery({
@@ -76,11 +79,11 @@ const TimePage: React.FC = () => {
 
   // Fetch running timers in workspace
   const { data: runningTimers, isLoading: timersLoading } = useQuery({
-    queryKey: ['running-timers', currentWorkspace?.id],
+    queryKey: ['running-timers', currentWorkspace?.id, canViewTeamTime ? 'todos' : user?.id],
     queryFn: async () => {
       if (!currentWorkspace?.id) return [];
 
-      const { data, error } = await supabase
+      let consulta = supabase
         .from('time_entries')
         .select(`
           *,
@@ -88,6 +91,8 @@ const TimePage: React.FC = () => {
         `)
         .eq('workspace_id', currentWorkspace.id)
         .eq('is_running', true);
+      if (!canViewTeamTime) consulta = consulta.eq('user_id', user?.id ?? '');
+      const { data, error } = await consulta;
 
       if (error) throw error;
       
@@ -136,7 +141,7 @@ const TimePage: React.FC = () => {
         profile: profiles?.find(p => p.id === entry.user_id) || null,
       }));
     },
-    enabled: !!currentWorkspace?.id,
+    enabled: !!currentWorkspace?.id && canViewTeamTime,
   });
 
   // Calculate weekly hours
@@ -306,10 +311,12 @@ const TimePage: React.FC = () => {
                 </Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="team" className="flex items-center gap-2">
-              <Users className="h-4 w-4" />
-              Equipe
-            </TabsTrigger>
+            {canViewTeamTime && (
+              <TabsTrigger value="team" className="flex items-center gap-2">
+                <Users className="h-4 w-4" />
+                Equipe
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="my-time" className="space-y-4">
@@ -462,7 +469,7 @@ const TimePage: React.FC = () => {
                   <EmptyState
                     icon={<Timer className="h-8 w-8" />}
                     title="Nenhum timer ativo"
-                    description="Não há ninguém trabalhando com timer ativo no momento."
+                    description={canViewTeamTime ? "Não há ninguém trabalhando com timer ativo no momento." : "Você não tem cronômetro rodando."}
                     tip="Timers aparecem aqui quando alguém inicia em um card."
                   />
                 )}
@@ -470,59 +477,61 @@ const TimePage: React.FC = () => {
             </Card>
           </TabsContent>
 
-          <TabsContent value="team">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <TrendingUp className="h-5 w-5" />
-                  Ranking da Semana
-                </CardTitle>
-                <CardDescription>
-                  Horas registradas pela equipe nesta semana
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {teamLeaderboard.length > 0 ? (
-                  <div className="space-y-3">
-                    {teamLeaderboard.map((member, index) => (
-                      <div
-                        key={index}
-                        className={cn('flex items-center gap-4 p-3 rounded-lg border bg-card', novo && 'rounded-xl border-0 bg-muted/40 p-3.5')}
-                      >
-                        <span className="text-lg font-bold text-muted-foreground w-6">
-                          {index + 1}º
-                        </span>
-                        <Avatar>
-                          <AvatarImage src={member.avatar} />
-                          <AvatarFallback>{member.name[0]}</AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1">
-                          <p className="font-medium">{member.name}</p>
-                          {novo && (
-                            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-                              <div
-                                className="h-full rounded-full bg-primary"
-                                style={{ width: `${(member.hours / (teamLeaderboard[0]?.hours || 1)) * 100}%` }}
-                              />
-                            </div>
-                          )}
+          {canViewTeamTime && (
+            <TabsContent value="team">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <TrendingUp className="h-5 w-5" />
+                    Ranking da Semana
+                  </CardTitle>
+                  <CardDescription>
+                    Horas registradas pela equipe nesta semana
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {teamLeaderboard.length > 0 ? (
+                    <div className="space-y-3">
+                      {teamLeaderboard.map((member, index) => (
+                        <div
+                          key={index}
+                          className={cn('flex items-center gap-4 p-3 rounded-lg border bg-card', novo && 'rounded-xl border-0 bg-muted/40 p-3.5')}
+                        >
+                          <span className="text-lg font-bold text-muted-foreground w-6">
+                            {index + 1}º
+                          </span>
+                          <Avatar>
+                            <AvatarImage src={member.avatar} />
+                            <AvatarFallback>{member.name[0]}</AvatarFallback>
+                          </Avatar>
+                          <div className="flex-1">
+                            <p className="font-medium">{member.name}</p>
+                            {novo && (
+                              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                                <div
+                                  className="h-full rounded-full bg-primary"
+                                  style={{ width: `${(member.hours / (teamLeaderboard[0]?.hours || 1)) * 100}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                          <Badge variant="secondary" className="text-base">
+                            {member.hours.toFixed(1)}h
+                          </Badge>
                         </div>
-                        <Badge variant="secondary" className="text-base">
-                          {member.hours.toFixed(1)}h
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <EmptyState
-                    icon={<Users className="h-8 w-8" />}
-                    title="Sem dados da equipe"
-                    description="Nenhum tempo foi registrado pela equipe nesta semana."
-                  />
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      icon={<Users className="h-8 w-8" />}
+                      title="Sem dados da equipe"
+                      description="Nenhum tempo foi registrado pela equipe nesta semana."
+                    />
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+          )}
         </Tabs>
       </div>
     </AppLayout>

@@ -4,6 +4,7 @@ import { endOfDay, startOfDay } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
+import { usePermissions } from '@/hooks/usePermissions';
 import { generateDailyInsights } from '@/lib/home/home-insights';
 import {
   decorateAgendaEvents,
@@ -39,6 +40,8 @@ export function useHomeDashboard() {
   const workspaceId = currentWorkspace?.id;
   const userId = user?.id;
   const enabled = !!workspaceId && !!userId;
+  // Sem cargo de gestão: nada de cronômetro de colega, aprovações comerciais nem entregas do time.
+  const { canViewCoordination, canViewCommercial } = usePermissions();
 
   // Chave de dia: garante que a virada de meia-noite invalide o cache de hoje.
   const today = new Date();
@@ -109,7 +112,7 @@ export function useHomeDashboard() {
       },
       {
         // 2 — timer ativo (o do próprio usuário tem prioridade)
-        queryKey: ['home', 'active-timer', workspaceId, userId],
+        queryKey: ['home', 'active-timer', workspaceId, userId, canViewCoordination],
         enabled,
         staleTime: 20_000,
         queryFn: async (): Promise<HomeActiveTimer | null> => {
@@ -129,7 +132,8 @@ export function useHomeDashboard() {
           if (!data || data.length === 0) return null;
 
           const mine = data.find((t) => t.user_id === userId);
-          const chosen = mine ?? data[0];
+          const chosen = mine ?? (canViewCoordination ? data[0] : undefined);
+          if (!chosen) return null;
 
           let userName = 'Colaborador';
           if (chosen.user_id) {
@@ -198,7 +202,7 @@ export function useHomeDashboard() {
         // sem ele o filtro de workspace não restringe nada e vazaria
         // aprovações de outros workspaces.
         queryKey: ['home', 'approvals', workspaceId],
-        enabled,
+        enabled: enabled && canViewCommercial,
         staleTime: 45_000,
         queryFn: async () => {
           const { data, error } = await supabase
@@ -218,21 +222,23 @@ export function useHomeDashboard() {
         },
       },
       {
-        // 6 — entregas programadas para hoje (workspace todo)
-        queryKey: ['home', 'deliveries-today', workspaceId, dayKey],
+        // 6 — entregas programadas para hoje (gestão: workspace todo; demais: só os próprios cards)
+        queryKey: ['home', 'deliveries-today', workspaceId, dayKey, canViewCoordination ? 'todos' : userId],
         enabled,
         staleTime: 60_000,
         queryFn: async () => {
-          const { data, error } = await supabase
+          let consulta = supabase
             .from('cards')
-            .select('id, status, completed_at')
-            .eq('workspace_id', workspaceId!)
+            .select(canViewCoordination ? 'id, status, completed_at' : 'id, status, completed_at, card_members!inner(user_id)')
+            .eq('workspace_id', workspaceId!);
+          if (!canViewCoordination) consulta = consulta.eq('card_members.user_id', userId!);
+          const { data, error } = await consulta
             .gte('due_date', dayStart)
             .lte('due_date', dayEnd)
             .neq('status', 'archived');
 
           if (error) throw error;
-          const rows = data ?? [];
+          const rows = (data ?? []) as unknown as { status: string; completed_at: string | null }[];
           return {
             scheduled: rows.length,
             delivered: rows.filter((c) => c.status === 'delivered' || !!c.completed_at).length,

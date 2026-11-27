@@ -782,7 +782,7 @@ export const ClientCardSheet: React.FC<ClientCardSheetProps> = ({
   const updateClient = useUpdateClientCard();
   const deleteClient = useDeleteClientCard();
   const { data: members } = useWorkspaceMembers();
-  const { canViewClientFinancials, isAdmin, isOwner } = usePermissions();
+  const { canViewClientFinancials, canViewCoordination, isAdmin, isOwner } = usePermissions();
   const { user: usuarioLogado } = useAuth();
   const { isEnabled: flagLigada } = useFeatureFlags();
   const portalLigado = flagLigada(FEATURE_FLAGS.CLIENT_PORTAL);
@@ -795,6 +795,8 @@ export const ClientCardSheet: React.FC<ClientCardSheetProps> = ({
   // Per blueprint: only Owner + Finance can view/edit client financials (NOT coordinator)
   const canEditFinancials = canViewClientFinancials;
   const canDelete = isAdmin || isOwner;
+  // Contrato e regras comerciais: gestão ou financeiro.
+  const veComercial = canViewCoordination || canViewClientFinancials;
 
   useEffect(() => {
     if (client) {
@@ -851,18 +853,18 @@ export const ClientCardSheet: React.FC<ClientCardSheetProps> = ({
       grupo: 'Operação',
       itens: [
         { valor: 'tasks', rotulo: 'Tarefas', ajuda: 'Cards em andamento deste cliente', Icone: LayoutList },
-        { valor: 'report', rotulo: 'Relatório', ajuda: 'Resultado financeiro do cliente', Icone: BarChart3 },
-        { valor: 'mensal', rotulo: 'Relatório mensal', ajuda: 'Rascunho do mês para revisar e enviar', Icone: FileText, mostrar: mensalLigado },
+        { valor: 'report', rotulo: 'Relatório', ajuda: 'Resultado financeiro do cliente', Icone: BarChart3, mostrar: canViewClientFinancials },
+        { valor: 'mensal', rotulo: 'Relatório mensal', ajuda: 'Rascunho do mês para revisar e enviar', Icone: FileText, mostrar: mensalLigado && veComercial },
         { valor: 'portal', rotulo: 'Portal', ajuda: 'Link de acompanhamento do cliente', Icone: Globe, mostrar: portalLigado },
       ],
     },
     {
       grupo: 'Comercial',
       itens: [
-        { valor: 'contract', rotulo: 'Contrato', ajuda: 'Vigência, serviços e limites combinados', Icone: FileText },
-        { valor: 'policies', rotulo: 'Políticas', ajuda: 'Regras de atendimento e cobrança', Icone: Settings2 },
-        { valor: 'simulator', rotulo: 'Simulador', ajuda: 'Simule cenários do contrato', Icone: Calculator },
-        { valor: 'financial', rotulo: 'Financeiro', ajuda: 'Valores, margem e custos', Icone: DollarSign },
+        { valor: 'contract', rotulo: 'Contrato', ajuda: 'Vigência, serviços e limites combinados', Icone: FileText, mostrar: veComercial },
+        { valor: 'policies', rotulo: 'Políticas', ajuda: 'Regras de atendimento e cobrança', Icone: Settings2, mostrar: veComercial },
+        { valor: 'simulator', rotulo: 'Simulador', ajuda: 'Simule cenários do contrato', Icone: Calculator, mostrar: canViewClientFinancials },
+        { valor: 'financial', rotulo: 'Financeiro', ajuda: 'Valores, margem e custos', Icone: DollarSign, mostrar: canViewClientFinancials },
       ],
     },
   ];
@@ -965,6 +967,7 @@ export const ClientCardSheet: React.FC<ClientCardSheetProps> = ({
               >
                 {secoes.map(g => {
                   const itens = g.itens.filter(i => i.mostrar !== false);
+                  if (itens.length === 0) return null;
                   return (
                     <div key={g.grupo} className="flex gap-1 md:mb-4 md:flex-col md:gap-0.5">
                       <p className="hidden px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70 md:block">{g.grupo}</p>

@@ -31,7 +31,8 @@ import { HolidayBanner } from '@/components/notices/HolidayBanner';
  *
  * Composição em proporção áurea: o conteúdo se divide em 1,618 : 1 (coluna de trabalho : coluna de contexto) em todas as
  * linhas, e o espaçamento segue a sequência de Fibonacci (8, 13, 21, 34). Reaproveita os dados e as regras da Coordenação e
- * da tela Analytics; nada é recalculado por fora. Quem não tem acesso à Coordenação vê só os próprios cards na fila.
+ * da tela Analytics; nada é recalculado por fora. Quem não tem cargo de gestão vê indicadores, leitura do dia, fila e
+ * aprovações calculados só sobre os próprios cards.
  */
 
 /** Duas colunas em proporção áurea a partir de xl; empilha abaixo disso. */
@@ -165,14 +166,18 @@ export function InicioNovo({
   atividade: { data?: any[]; isLoading: boolean };
 }) {
   const { user } = useAuth();
-  const { canViewCoordination } = usePermissions();
-  const { dados, carregando } = useInicioDados(true);
+  const { canViewCoordination, canViewCommercial } = usePermissions();
+  const { dados, carregando } = useInicioDados(true, canViewCoordination ? undefined : user?.id ?? '');
   const [cardAberto, setCardAberto] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('todos');
   const [visiveis, setVisiveis] = useState(PASSO_DA_FILA);
   const { isEnabled } = useFeatureFlags();
   const aprovacaoLigada = isEnabled(FEATURE_FLAGS.CLIENT_APPROVAL);
-  const { data: aguardandoCliente } = usePendingApprovals(aprovacaoLigada);
+  const { data: aprovacoesPendentes } = usePendingApprovals(aprovacaoLigada);
+  const aguardandoCliente = useMemo(
+    () => (canViewCoordination ? aprovacoesPendentes : (aprovacoesPendentes ?? []).filter(x => dados?.idsDosCards.has(x.card_id))),
+    [aprovacoesPendentes, canViewCoordination, dados],
+  );
   const radarLigado = isEnabled(FEATURE_FLAGS.RISK_RADAR);
   const { data: duracoes } = useDuracoesPorEtapa(radarLigado);
   const { data: ajustes } = useRodadasDeAjuste(radarLigado);
@@ -268,6 +273,7 @@ export function InicioNovo({
   }, [dados, a, p, sobrecarga, canViewCoordination, aguardandoCliente, home.insights]);
 
   const destinoDaFila = canViewCoordination ? '/coordination' : '/tasks';
+  const destinoDosNumeros = canViewCoordination ? '/dashboard?visao=time' : '/dashboard?visao=meu';
 
   return (
     <div className="mx-auto w-full max-w-[1600px] px-4 pb-12 pt-8 sm:px-8">
@@ -311,9 +317,9 @@ export function InicioNovo({
         ) : (
           <div className={cn('grid grid-cols-1 gap-[21px]', AUREA)}>
             <div>
-              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Últimos 30 dias</h2>
+              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{canViewCoordination ? 'Últimos 30 dias' : 'Suas entregas · 30 dias'}</h2>
               <div className="grid grid-cols-3 gap-[13px]">
-                <Tile rotulo="Entregas" valor={a.concluidos} atual={a.concluidos} anterior={p.concluidos} melhor="sobe" to="/dashboard" />
+                <Tile rotulo="Entregas" valor={a.concluidos} atual={a.concluidos} anterior={p.concluidos} melhor="sobe" to={destinoDosNumeros} />
                 <Tile
                   rotulo="No prazo"
                   valor={a.noPrazoPct ?? '–'}
@@ -323,7 +329,7 @@ export function InicioNovo({
                   melhor="sobe"
                   pp
                   ajuda={a.comPrazo ? `${a.noPrazo} de ${a.comPrazo}` : 'sem prazos'}
-                  to="/dashboard"
+                  to={destinoDosNumeros}
                 />
                 <Tile
                   rotulo="Tempo de entrega"
@@ -333,12 +339,12 @@ export function InicioNovo({
                   anterior={p.leadMediana}
                   melhor="desce"
                   ajuda="mediana"
-                  to="/dashboard"
+                  to={destinoDosNumeros}
                 />
               </div>
             </div>
             <div>
-              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Agora</h2>
+              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{canViewCoordination ? 'Agora' : 'Seus cards agora'}</h2>
               <div className="grid grid-cols-3 gap-[13px]">
                 <Tile rotulo="Em aberto" valor={dados.coord.abertos} to="/tasks" />
                 <Tile rotulo="Atrasados" valor={dados.coord.atrasados} tom={dados.coord.atrasados > 0 ? 'perigo' : undefined} to={destinoDaFila} />
@@ -488,7 +494,7 @@ export function InicioNovo({
           <RecentActivityWidget novo items={atividade.data ?? []} isLoading={atividade.isLoading} />
           <div className="space-y-[21px]">
             <MyTasksWidget novo tasks={home.priorityTasks} isLoading={home.isLoading.tasks} />
-            <AltControlPendingWidget novo />
+            {canViewCommercial && <AltControlPendingWidget novo />}
           </div>
         </section>
       </div>

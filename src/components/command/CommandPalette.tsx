@@ -14,6 +14,8 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useSpaces } from '@/hooks/useSpaces';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
+import { usePermissions } from '@/hooks/usePermissions';
+import { podeAcessar } from '@/lib/permissions/rotas';
 import { resolveCardSpaceId } from '@/lib/cards/resolveCardSpace';
 import {
   LayoutDashboard,
@@ -53,6 +55,7 @@ export function CommandPalette() {
   const location = useLocation();
   const { currentWorkspace } = useWorkspace();
   const { data: spaces } = useSpaces();
+  const permissoes = usePermissions();
 
   // Este componente fica montado em TODA página autenticada (App.tsx). Antes
   // ele usava useAllCards(), que faz select('*') da tabela cards inteira — ou
@@ -246,7 +249,8 @@ export function CommandPalette() {
 
   // Filter actions based on search
   const filteredActions = useMemo(() => {
-    const allActions = [...navigationActions, ...quickActions, ...spaceActions, ...cardActions];
+    const liberadas = navigationActions.filter(a => podeAcessar(a.id.replace('nav-', '/'), permissoes));
+    const allActions = [...liberadas, ...quickActions, ...spaceActions, ...cardActions];
     
     if (!search) return allActions;
     
@@ -256,7 +260,7 @@ export function CommandPalette() {
         action.label.toLowerCase().includes(lowerSearch) ||
         action.description?.toLowerCase().includes(lowerSearch)
     );
-  }, [navigationActions, quickActions, spaceActions, cardActions, search]);
+  }, [navigationActions, quickActions, spaceActions, cardActions, search, permissoes]);
 
   const groupedActions = useMemo(() => {
     const groups: Record<string, CommandAction[]> = {

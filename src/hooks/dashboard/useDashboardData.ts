@@ -9,6 +9,7 @@ import type {
 import { calcularScoreAtraso } from '@/lib/dashboard/dashboard-priority';
 import type { CardStatus } from '@/lib/supabase';
 import { STATUS_ENCERRADOS, ehAtrasado } from '@/lib/metrics/definicoes';
+import { apontamentoNoEscopo, cardNoEscopo, eventoNoEscopo, type Escopo } from '@/lib/dashboard/escopo';
 import type { SpaceBottleneck } from '@/lib/dashboard/dashboard-types';
 
 /** Status que não representam trabalho em aberto (definição oficial, a mesma de todas as telas). */
@@ -26,7 +27,7 @@ const STATUS_FECHADOS = STATUS_ENCERRADOS;
  * As consultas rodam em paralelo via useQueries — em cascata, cada uma
  * esperaria a anterior e o painel levaria segundos para aparecer.
  */
-export function useDashboardData(period: DashboardPeriod, agora: Date, spaceId?: string) {
+export function useDashboardData(period: DashboardPeriod, agora: Date, spaceId?: string, escopo?: Escopo) {
   const { currentWorkspace } = useWorkspace();
   const { user } = useAuth();
   const workspaceId = currentWorkspace?.id ?? null;
@@ -99,7 +100,7 @@ export function useDashboardData(period: DashboardPeriod, agora: Date, spaceId?:
         queryFn: async () => {
           const { data, error } = await supabase
             .from('time_entries')
-            .select('duration_seconds, started_at, ended_at, is_running')
+            .select('duration_seconds, started_at, ended_at, is_running, user_id, card_id')
             .eq('workspace_id', workspaceId as string)
             .gte('started_at', period.start)
             .lte('started_at', period.end);
@@ -156,7 +157,7 @@ export function useDashboardData(period: DashboardPeriod, agora: Date, spaceId?:
         staleTime: 10 * 60_000,
         queryFn: async () => {
           const { data, error } = await supabase
-            .from('spaces').select('id, name').eq('workspace_id', workspaceId as string);
+            .from('spaces').select('id, name, icon, color, is_archived, is_system').eq('workspace_id', workspaceId as string);
           if (error) throw error;
           return data ?? [];
         },
@@ -182,7 +183,7 @@ export function useDashboardData(period: DashboardPeriod, agora: Date, spaceId?:
         queryFn: async () => {
           const { data, error } = await supabase
             .from('events')
-            .select('id, title, start_time, end_time, space_id, all_day')
+            .select('id, title, start_time, end_time, space_id, all_day, event_type, created_by, event_participants(user_id)')
             .eq('workspace_id', workspaceId as string)
             .gte('start_time', inicioHoje)
             .lte('start_time', fimHoje)
@@ -199,9 +200,17 @@ export function useDashboardData(period: DashboardPeriod, agora: Date, spaceId?:
   const isLoading = resultados.some(r => r.isLoading);
   const error = resultados.find(r => r.error)?.error ?? null;
 
-  const lista = cardsPeriodo.data ?? [];
-  const listaAnterior = cardsAnterior.data ?? [];
-  const abertos = pendencias.data ?? [];
+  // Recorte de quem executa (minhas demandas ou meu setor). Sem escopo, vale o workspace inteiro.
+  const noRecorte = <T extends { id: string; space_id: string | null }>(l: T[]): T[] => (escopo ? l.filter(c => cardNoEscopo(c, escopo)) : l);
+  const cardsDoRecorte = new Set(noRecorte(todosCards.data ?? []).map(c => c.id));
+  const apontamentos = escopo ? (horas.data ?? []).filter(a => apontamentoNoEscopo(a, escopo, cardsDoRecorte)) : (horas.data ?? []);
+  const agendaDoRecorte = escopo
+    ? (agenda.data ?? []).filter(e => eventoNoEscopo(e, ((e as { event_participants?: { user_id: string }[] }).event_participants ?? []).map(p => p.user_id), escopo))
+    : (agenda.data ?? []);
+
+  const lista = noRecorte(cardsPeriodo.data ?? []);
+  const listaAnterior = noRecorte(cardsAnterior.data ?? []);
+  const abertos = noRecorte(pendencias.data ?? []);
 
   // Atrasado = tem prazo, o prazo já passou e o card não foi fechado.
   // A comparação é por instante, não por dia: 16:00 vira atraso às 16:01.
@@ -231,22 +240,26 @@ export function useDashboardData(period: DashboardPeriod, agora: Date, spaceId?:
         cardId: c.id,
         title: c.title,
         dueDate: c.due_date as string,
+        spaceId: c.space_id ?? null,
         relativeLabel: dias <= 0 ? 'Hoje' : dias === 1 ? 'Amanhã' : `Em ${dias} dias`,
       };
     });
 
   // Timer em andamento conta até agora; sem isso, quem está com o cronômetro
   // ligado veria as horas do dia paradas no último registro fechado.
-  const segundos = (horas.data ?? []).reduce((total, e) => {
-    if (e.is_running && e.started_at) {
-      return total + Math.max(0, (agora.getTime() - new Date(e.started_at).getTime()) / 1000);
-    }
-    return total + (e.duration_seconds ?? 0);
-  }, 0);
+  const somar = (l: NonNullable<typeof horas.data>) =>
+    l.reduce((total, e) => {
+      if (e.is_running && e.started_at) {
+        return total + Math.max(0, (agora.getTime() - new Date(e.started_at).getTime()) / 1000);
+      }
+      return total + (e.duration_seconds ?? 0);
+    }, 0);
+  const segundos = somar(apontamentos);
+  const segundosDoTime = somar(horas.data ?? []);
 
   // `lista` é o volume criado no período (serve ao delta de crescimento).
   // `todos` é o retrato atual do workspace, que é o que os KPIs mostram.
-  const todos = todosCards.data ?? [];
+  const todos = noRecorte(todosCards.data ?? []);
 
   const summary: DashboardSummary = {
     totalCards: todos.length,
@@ -255,7 +268,7 @@ export function useDashboardData(period: DashboardPeriod, agora: Date, spaceId?:
     overdueCards: overdueCards.length,
     trackedMinutes: Math.round(segundos / 60),
     targetMinutes: null,
-    todayAgendaCount: (agenda.data ?? []).length,
+    todayAgendaCount: agendaDoRecorte.length,
     deltas: {
       totalCards: calcularDelta(lista.length, listaAnterior.length, true),
       productionCards: calcularDelta(
@@ -270,7 +283,7 @@ export function useDashboardData(period: DashboardPeriod, agora: Date, spaceId?:
   const nomeEspaco = new Map((espacos.data ?? []).map(e => [e.id, e.name]));
   const porEspaco = new Map<string, { abertos: number; atrasados: number }>();
 
-  (abertosPorEspaco.data ?? []).forEach(c => {
+  noRecorte(abertosPorEspaco.data ?? []).forEach(c => {
     if (!c.space_id) return;
     const atual = porEspaco.get(c.space_id) ?? { abertos: 0, atrasados: 0 };
     atual.abertos += 1;
@@ -304,7 +317,7 @@ export function useDashboardData(period: DashboardPeriod, agora: Date, spaceId?:
 
   // Horas por dia da semana. O timer em andamento entra no dia em que começou.
   const porDia = new Map<string, number>();
-  (horas.data ?? []).forEach(e => {
+  apontamentos.forEach(e => {
     if (!e.started_at) return;
     const dia = e.started_at.slice(0, 10);
     const seg = e.is_running
@@ -320,13 +333,18 @@ export function useDashboardData(period: DashboardPeriod, agora: Date, spaceId?:
   return {
     statusDistribution,
     hoursByDay,
+    // Linhas cruas para a visao geral (as contas ficam em lib/dashboard/geral-metrics).
+    cards: todos,
+    apontamentos,
+    horasDoTime: segundosDoTime / 3600,
+    espacos: espacos.data ?? [],
     bottlenecks,
     isLoading,
     error,
     summary,
     overdueCards,
     upcomingDeliveries,
-    agenda: agenda.data ?? [],
+    agenda: agendaDoRecorte,
     pendingApprovals: (aprovacoes.data ?? []).length,
     approvalOldestHours: (aprovacoes.data ?? []).reduce((maior, a) => {
       const h = (agora.getTime() - new Date(a.created_at as string).getTime()) / 36e5;

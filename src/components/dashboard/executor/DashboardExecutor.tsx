@@ -137,6 +137,12 @@ export function DashboardExecutor({ podeVerGeral, pessoaId }: { podeVerGeral: bo
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          <Link
+            to="/dashboard"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-[13px] font-semibold shadow-sm transition-colors hover:bg-muted/50"
+          >
+            Visão geral
+          </Link>
           {podeVerGeral && (
             <Link
               to="/dashboard?visao=time"
@@ -179,9 +185,11 @@ export function DashboardExecutor({ podeVerGeral, pessoaId }: { podeVerGeral: bo
                   <span className="text-xs text-muted-foreground">
                     {r.meu.comPrazo > 0 ? `${r.meu.noPrazo} de ${r.meu.comPrazo} com prazo` : 'nenhuma entrega com prazo'}
                   </span>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                    time {r.time.noPrazoPct !== null ? `${r.time.noPrazoPct}%` : '—'}
-                  </span>
+                  {podeVerGeral && (
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                      time {r.time.noPrazoPct !== null ? `${r.time.noPrazoPct}%` : '—'}
+                    </span>
+                  )}
                 </div>
               }
             />
@@ -192,9 +200,11 @@ export function DashboardExecutor({ podeVerGeral, pessoaId }: { podeVerGeral: bo
               rodape={
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <Variacao valor={deltaLead} unidade=" d" melhorQuandoMaior={false} />
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                    time {r.time.leadMediana !== null ? `${r.time.leadMediana} d` : '—'}
-                  </span>
+                  {podeVerGeral && (
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                      time {r.time.leadMediana !== null ? `${r.time.leadMediana} d` : '—'}
+                    </span>
+                  )}
                 </div>
               }
             />

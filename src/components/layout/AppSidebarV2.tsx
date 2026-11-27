@@ -44,6 +44,7 @@ import { useToast } from '@/hooks/use-toast';
 import { CreateViewDialog } from '@/components/social-media/CreateViewDialog';
 import { EditFolderDialog } from '@/components/spaces/EditFolderDialog';
 import { usePermissions } from '@/hooks/usePermissions';
+import { podeAcessar } from '@/lib/permissions/rotas';
 import { useEntitlementRegistry } from '@/hooks/useEntitlementRegistry';
 import { useMyRunningTimer } from '@/hooks/useTimeEntries';
 import { useNewUiBeta } from '@/hooks/useNewUiBeta';
@@ -587,7 +588,8 @@ export const AppSidebarV2: React.FC = () => {
   const { user, signOut } = useAuth();
   const { workspaces, currentWorkspace, setCurrentWorkspace } = useWorkspace();
   const { data: spaces, isLoading: carregandoEspacos } = useSpaces();
-  const { isAdmin, isCoordinator } = usePermissions();
+  const permissoes = usePermissions();
+  const { isAdmin, isCoordinator } = permissoes;
   const ehAdminDePastas = useIsAdmin();
   const { has } = useEntitlementRegistry();
   const beta = useNewUiBeta();
@@ -640,8 +642,8 @@ export const AppSidebarV2: React.FC = () => {
     ...(onboardingLigado ? [{ icon: Rocket, label: 'Onboarding', path: '/onboarding' }] : []),
   ];
 
-  // Mesmos itens e mesmas regras de exibição do menu atual.
-  const gestao: Item[] = [
+  // Telas de gestão só aparecem para quem tem o cargo; o que é do time (Ranking) vai para "Mais".
+  const itensDeGestao: Item[] = [
     { icon: Users, label: 'Coordenação', path: '/coordination' },
     { icon: Calculator, label: 'AltControl', path: '/altcontrol' },
     { icon: UserCircle, label: 'People Analytics', path: '/people-analytics' },
@@ -650,8 +652,12 @@ export const AppSidebarV2: React.FC = () => {
     { icon: TrendingUp, label: 'Analytics', path: '/analytics' },
     ...(regrasLigadas ? [{ icon: Zap, label: 'Regras automáticas', path: '/regras' }] : []),
   ];
+  const liberados = itensDeGestao.filter(i => podeAcessar(i.path, permissoes));
+  const temGestao = liberados.some(i => i.path !== '/gamification');
+  const gestao: Item[] = temGestao ? liberados : [];
 
   const mais: Item[] = [
+    ...(temGestao ? [] : liberados),
     { icon: Clock, label: 'Tempo', path: '/time' },
     ...(temSocial ? [{ icon: Share2, label: 'Marketing', path: '/marketing' }] : []),
     ...(temAcessoIntegracoes ? [{ icon: Plug, label: 'API & Integrações', path: '/integrations' }] : []),
@@ -751,7 +757,7 @@ export const AppSidebarV2: React.FC = () => {
   const algumAberto = gestaoAberta || maisAberto;
   const grupos = (
     <>
-      <div data-tour="management-menu">{renderGrupo('Gestão', BarChart3, gestao, gestaoAberta, definirGestao, 'primario')}</div>
+      {temGestao && <div data-tour="management-menu">{renderGrupo('Gestão', BarChart3, gestao, gestaoAberta, definirGestao, 'primario')}</div>}
       {renderGrupo('Mais', MoreHorizontal, mais, maisAberto, definirMais, 'neutro')}
     </>
   );

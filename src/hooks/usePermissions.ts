@@ -36,6 +36,9 @@ export interface Permissions {
   
   // Partners (Sócios)
   canViewPartners: boolean;
+
+  // Comercial (AltControl): gestão e financeiro
+  canViewCommercial: boolean;
   
   // Gamification
   canManageGamification: boolean;
@@ -115,6 +118,8 @@ export function usePermissions(): Permissions {
 
       // Partners - owner only (sócios)
       canViewPartners: isOwner,
+
+  canViewCommercial: isCoordinator || isFinance,
 
       // Gamification
       canManageGamification: isOwnerOrAdmin,

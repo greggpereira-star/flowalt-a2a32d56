@@ -29,6 +29,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { useSpaces } from '@/hooks/useSpaces';
 import { usePermissions } from '@/hooks/usePermissions';
+import { podeAcessar } from '@/lib/permissions/rotas';
 import { useEntitlementRegistry } from '@/hooks/useEntitlementRegistry';
 import { useNewUiBeta } from '@/hooks/useNewUiBeta';
 import { SpaceTreeNav } from '@/components/spaces/SpaceTreeNav';
@@ -95,14 +96,15 @@ export const AppSidebar: React.FC = () => {
   const { user, signOut } = useAuth();
   const { workspaces, currentWorkspace, setCurrentWorkspace } = useWorkspace();
   const { data: spaces, isLoading: spacesLoading } = useSpaces();
-  const { isAdmin, isCoordinator } = usePermissions();
+  const permissoes = usePermissions();
+  const { isAdmin, isCoordinator } = permissoes;
   const { has } = useEntitlementRegistry();
   const beta = useNewUiBeta();
   
   // Permission check: Owner, Admin, or Coordinator can access integrations
   const hasIntegrationAccess = isAdmin || isCoordinator;
   const hasSocialPublish = has('social_publish');
-  const managementItems = getManagementItems(hasIntegrationAccess, hasSocialPublish);
+  const managementItems = getManagementItems(hasIntegrationAccess, hasSocialPublish).filter(i => podeAcessar(i.path, permissoes));
   const visibleSpaces = spaces?.slice(0, 6) || [];
   const hiddenSpacesCount = Math.max((spaces?.length || 0) - visibleSpaces.length, 0);
 
@@ -231,7 +233,7 @@ export const AppSidebar: React.FC = () => {
         <SidebarSeparator />
 
         <SidebarGroup data-tour="management-menu">
-          <SidebarGroupLabel>Gestão</SidebarGroupLabel>
+          <SidebarGroupLabel>{permissoes.canViewCoordination ? 'Gestão' : 'Mais'}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {managementItems.map((item) => (

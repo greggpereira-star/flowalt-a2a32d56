@@ -16,6 +16,7 @@ import { AltControlPendingWidget } from '@/components/altcontrol/AltControlPendi
 import { BirthdayBanner } from '@/components/notices/BirthdayBanner';
 import { HolidayBanner } from '@/components/notices/HolidayBanner';
 import { useNewUiBeta } from '@/hooks/useNewUiBeta';
+import { usePermissions } from '@/hooks/usePermissions';
 import { InicioNovo } from '@/components/home/InicioNovo';
 
 /**
@@ -47,6 +48,7 @@ export default function HomePage() {
 
   const activity = useRecentActivity(5);
   const { inicio } = useNewUiBeta();
+  const { canViewCommercial } = usePermissions();
 
   const firstName =
     (user?.user_metadata?.full_name as string | undefined)?.split(' ')[0] ??
@@ -112,7 +114,7 @@ export default function HomePage() {
 
           <section className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-3">
             <MyTasksWidget tasks={priorityTasks} isLoading={isLoading.tasks} />
-            <AltControlPendingWidget />
+            {canViewCommercial && <AltControlPendingWidget />}
             <RecentActivityWidget items={activity.data ?? []} isLoading={activity.isLoading} />
           </section>
         </div>

@@ -66,8 +66,11 @@ export async function buscarCards(workspaceId: string): Promise<Bruto[]> {
  * Dados da Início nova: indicadores de entrega (mesmas regras da tela Analytics), fila de cards que
  * precisam de atenção e carga por pessoa (mesmas regras da Coordenação). Nenhuma regra é recriada
  * aqui: tudo vem de lib/analytics/metrics e lib/coordination/coordMetrics.
+ *
+ * `somenteDe`: quem não tem cargo de gestão passa o próprio id e todos os números saem só dos cards em que é
+ * responsável (texto vazio, enquanto o usuário não carrega, não deixa passar nada).
  */
-export function useInicioDados(ativo: boolean) {
+export function useInicioDados(ativo: boolean, somenteDe?: string) {
   const { currentWorkspace } = useWorkspace();
   const wsId = currentWorkspace?.id;
 
@@ -107,12 +110,13 @@ export function useInicioDados(ativo: boolean) {
     const agora = new Date();
     const { atual, anterior } = janelaDoPeriodo('30d', agora);
 
-    const resumoAtual = resumoDaJanela(cardsQ.data, atual);
-    const resumoAnterior = resumoDaJanela(cardsQ.data, anterior);
+    const cards = somenteDe === undefined ? cardsQ.data : cardsQ.data.filter(c => c.members.includes(somenteDe));
+    const resumoAtual = resumoDaJanela(cards, atual);
+    const resumoAnterior = resumoDaJanela(cards, anterior);
 
-    const vinculos = cardsQ.data.flatMap(c => c.members.map(u => ({ card_id: c.id, user_id: u })));
+    const vinculos = cards.flatMap(c => c.members.map(u => ({ card_id: c.id, user_id: u })));
     const avaliados = avaliarCards(
-      cardsQ.data as unknown as CoordCard[],
+      cards as unknown as CoordCard[],
       vinculos,
       apoioQ.data.etapas,
       agora,
@@ -129,8 +133,9 @@ export function useInicioDados(ativo: boolean) {
       nomeEtapa: (slug: string) => apoioQ.data.etapas.find(e => e.slug === slug)?.name ?? slug,
       carga: cargaPorPessoa(avaliados, agora),
       nomes: apoioQ.data.nomes,
+      idsDosCards: new Set(cards.map(c => c.id)),
     };
-  }, [cardsQ.data, apoioQ.data]);
+  }, [cardsQ.data, apoioQ.data, somenteDe]);
 
   return { dados, carregando: cardsQ.isLoading || apoioQ.isLoading, erro: cardsQ.error || apoioQ.error };
 }

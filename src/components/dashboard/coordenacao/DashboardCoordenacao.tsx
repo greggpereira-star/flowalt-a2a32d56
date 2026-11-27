@@ -113,8 +113,11 @@ export function DashboardCoordenacao() {
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+          <Link to="/dashboard" className={botao}>
+            Visão geral
+          </Link>
           {canViewPartners && (
-            <Link to="/dashboard" className={botao}>
+            <Link to="/dashboard?visao=executiva" className={botao}>
               <Wallet className="h-4 w-4" />
               Visão executiva
             </Link>
