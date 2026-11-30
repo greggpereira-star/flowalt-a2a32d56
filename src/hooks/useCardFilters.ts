@@ -85,12 +85,7 @@ export function useCardFilters() {
 
   const applyMyTasksPreset = useCallback(() => {
     if (!user?.id) return;
-    setQuery({
-      people: {
-        assignee: [user.id],
-        involved: [user.id],
-      }
-    });
+    setQuery({ people: { assignee: [user.id] } });
   }, [user?.id]);
 
   const isDirty = useMemo(() => {

@@ -271,7 +271,8 @@ export const KanbanAdvanced: React.FC<KanbanAdvancedProps> = ({
       if (filters.urgency.length > 0 && !filters.urgency.includes(card.urgency)) {
         return false;
       }
-      if (filters.owners.length > 0 && !filters.owners.includes(card.owner_id || '')) {
+      // responsavel vem de card_members; owner_id so cobre cards antigos
+      if (filters.owners.length > 0 && ![...(cardMembersMap.get(card.id) ?? []), card.owner_id ?? ''].some(id => filters.owners.includes(id))) {
         return false;
       }
       if (filters.clients.length > 0 && !filters.clients.includes(card.client_id || '')) {
@@ -300,7 +301,7 @@ export const KanbanAdvanced: React.FC<KanbanAdvancedProps> = ({
 
     result = applyQuickFilter(result, quickFilter, blockedCardIds);
     return result;
-  }, [cards, filters, quickFilter, blockedCardIds]);
+  }, [cards, filters, quickFilter, blockedCardIds, cardMembersMap]);
 
   // Group cards by status
   const groupedByStatus = useMemo(() => {

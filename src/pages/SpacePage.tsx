@@ -15,7 +15,6 @@ import { KanbanWithColumns } from '@/components/cards/KanbanWithColumns';
 import { CardSelectionBar } from '@/components/cards/CardSelectionBar';
 import { TableView } from '@/components/cards/TableView';
 import { ProvedorDeSelecao, useCardSelection } from '@/hooks/useCardSelection';
-import { ehAtrasado } from '@/lib/metrics/definicoes';
 const KanbanAdvanced = lazy(() => import('@/components/cards/KanbanAdvanced').then(m => ({ default: m.KanbanAdvanced })));
 const ListView = lazy(() => import('@/components/cards/ListView').then(m => ({ default: m.ListView })));
 const CalendarBoardView = lazy(() => import('@/components/cards/CalendarBoardView').then(m => ({ default: m.CalendarBoardView })));
@@ -31,6 +30,9 @@ import { CardDetailSheet } from '@/components/cards/CardDetailSheet';
 import { WorkflowInitializer } from '@/components/workflow/WorkflowInitializer';
 import { CreateFolderWithTemplateDialog } from '@/components/social-media/CreateFolderWithTemplateDialog';
 import { FiltersToolbar } from '@/components/filters';
+import { toast } from 'sonner';
+import { filtrarCards } from '@/lib/cards/filtrarCards';
+import { useDadosDoFiltro } from '@/hooks/useDadosDoFiltro';
 import { EmptySpaceState } from '@/components/spaces/EmptySpaceState';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -150,7 +152,7 @@ const SpacePage: React.FC = () => {
 
   // Use folder cards when folder is active, otherwise space cards
   const cards = activeFolderId ? folderCards : spaceCards;
-  const cardsLoading = activeFolderId ? folderCardsLoading : spaceCardsLoading;
+  const buscandoCards = activeFolderId ? folderCardsLoading : spaceCardsLoading;
 
   // Track scope resolution
   useEffect(() => {
@@ -278,12 +280,19 @@ const SpacePage: React.FC = () => {
     setSelectedFolder(null);
   };
 
+  const { dados: dadosDoFiltro, carregando: filtroCarregando, erro: erroDoFiltro } = useDadosDoFiltro(advancedFilters);
+  useEffect(() => {
+    if (erroDoFiltro) toast.error('Não foi possível aplicar o filtro. Atualize a página.');
+  }, [erroDoFiltro]);
+
   // Apply view config filters
   const viewConfig = activeView?.view_config as Record<string, any> | undefined;
   const calendarDateMode =
     viewConfig?.date_field === 'post_date' || (space?.type === 'social_media' && viewConfig?.date_field !== 'due_date')
       ? 'post_date'
       : 'task_due_date';
+
+  const cardsLoading = buscandoCards || filtroCarregando;
 
   // Filter cards by search, view config, and advanced filters
   const filteredCards = useMemo(() => {
@@ -307,46 +316,9 @@ const SpacePage: React.FC = () => {
       );
     }
 
-    // Apply advanced filters from FiltersToolbar
-    if (advancedFilters.search) {
-      const q = advancedFilters.search.toLowerCase();
-      result = result.filter(card =>
-        card.title.toLowerCase().includes(q) ||
-        card.description?.toLowerCase().includes(q)
-      );
-    }
-
-    if (advancedFilters.status?.card_status?.length) {
-      result = result.filter(card => advancedFilters.status!.card_status!.includes(card.status));
-    }
-
-    if (advancedFilters.priority?.urgency?.length) {
-      result = result.filter(card => advancedFilters.priority!.urgency!.includes(card.urgency as any));
-    }
-
-    if (advancedFilters.people?.assignee?.length) {
-      result = result.filter(card => card.owner_id && advancedFilters.people!.assignee!.includes(card.owner_id));
-    }
-
-    if (advancedFilters.context?.client_id?.length) {
-      result = result.filter(card => card.client_id && advancedFilters.context!.client_id!.includes(card.client_id));
-    }
-
-    if (advancedFilters.quality?.briefing_pending) {
-      result = result.filter(card => !card.briefing_completed);
-    }
-
-    if (advancedFilters.time?.due === 'today') {
-      const today = new Date().toISOString().split('T')[0];
-      result = result.filter(card => card.due_date?.startsWith(today));
-    } else if (advancedFilters.time?.due === 'overdue') {
-      result = result.filter(card => ehAtrasado(card));
-    } else if (advancedFilters.time?.due === 'none') {
-      result = result.filter(card => !card.due_date);
-    }
-
-    return result;
-  }, [cards, viewConfig, searchQuery, advancedFilters]);
+    // Filtros da barra: regra unica e testada em lib/cards/filtrarCards
+    return filtrarCards(result, advancedFilters, dadosDoFiltro);
+  }, [cards, viewConfig, searchQuery, advancedFilters, dadosDoFiltro]);
 
   // Seleção múltipla: só vale para o que a tela mostra, e some ao trocar de visão.
   const idsVisiveis = useMemo(() => filteredCards.map(c => c.id), [filteredCards]);

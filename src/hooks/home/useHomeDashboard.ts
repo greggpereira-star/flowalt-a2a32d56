@@ -57,18 +57,32 @@ export function useHomeDashboard() {
         enabled,
         staleTime: 45_000,
         queryFn: async (): Promise<HomeTaskItem[]> => {
-          const { data, error } = await supabase
-            .from('cards')
-            .select('id, title, urgency, status, due_date, space_id, completed_at')
-            .eq('workspace_id', workspaceId!)
-            .eq('owner_id', userId!)
-            .not('status', 'in', STATUS_ENCERRADOS_SQL)
-            .order('due_date', { ascending: true, nullsFirst: false })
-            .limit(200);
+          // Minhas tarefas = cards em que sou responsável (card_members); owner_id cobre os antigos.
+          const campos = 'id, title, urgency, status, due_date, space_id, completed_at';
+          const base = (selecao: string) =>
+            supabase
+              .from('cards')
+              .select(selecao)
+              .eq('workspace_id', workspaceId!)
+              .not('status', 'in', STATUS_ENCERRADOS_SQL)
+              .order('due_date', { ascending: true, nullsFirst: false })
+              .limit(200);
+          const [comoResponsavel, comoDono] = await Promise.all([
+            base(`${campos}, card_members!inner(user_id)`).eq('card_members.user_id', userId!),
+            base(campos).eq('owner_id', userId!),
+          ]);
+          if (comoResponsavel.error) throw comoResponsavel.error;
+          if (comoDono.error) throw comoDono.error;
 
-          if (error) throw error;
+          type Linha = { id: string; title: string; urgency: HomeTaskItem['urgency']; status: HomeTaskItem['status']; due_date: string | null; space_id: string; completed_at: string | null };
+          const unicos = new Map<string, Linha>();
+          [...(comoResponsavel.data ?? []), ...(comoDono.data ?? [])].forEach((c) => {
+            const linha = c as unknown as Linha;
+            unicos.set(linha.id, linha);
+          });
+          const data = [...unicos.values()].sort((x, y) => (x.due_date ?? '9999').localeCompare(y.due_date ?? '9999'));
 
-          return (data ?? []).map((c) => ({
+          return data.map((c) => ({
             id: c.id,
             title: c.title,
             urgency: c.urgency,

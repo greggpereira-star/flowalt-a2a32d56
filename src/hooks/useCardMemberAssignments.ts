@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { STATUS_ENCERRADOS_SQL_ASPAS } from '@/lib/metrics/definicoes';
+import { buscarTudo } from '@/lib/supabase/buscarTudo';
 
 export interface CardMemberAssignment {
   card_id: string;
@@ -24,24 +25,25 @@ export const useCardMemberAssignments = (options?: { includeInactive?: boolean }
     queryFn: async (): Promise<CardMemberAssignment[]> => {
       if (!currentWorkspace?.id) return [];
 
-      let query = supabase
-        .from('card_members')
-        .select(`
-          card_id,
-          user_id,
-          cards!inner(workspace_id, status)
-        `)
-        .eq('cards.workspace_id', currentWorkspace.id);
+      // Em paginas: a API corta em 1000 linhas e o workspace ja passa de 700 vinculos.
+      const data = await buscarTudo<{ card_id: string; user_id: string }>((de, ate) => {
+        let query = supabase
+          .from('card_members')
+          .select(`
+            card_id,
+            user_id,
+            cards!inner(workspace_id, status)
+          `)
+          .eq('cards.workspace_id', currentWorkspace.id);
 
-      if (!includeInactive) {
-        query = query.not('cards.status', 'in', STATUS_ENCERRADOS_SQL_ASPAS);
-      }
+        if (!includeInactive) {
+          query = query.not('cards.status', 'in', STATUS_ENCERRADOS_SQL_ASPAS);
+        }
 
-      const { data, error } = await query;
+        return query.order('id').range(de, ate);
+      });
 
-      if (error) throw error;
-
-      return (data || []).map(item => ({
+      return data.map(item => ({
         card_id: item.card_id,
         user_id: item.user_id,
       }));
